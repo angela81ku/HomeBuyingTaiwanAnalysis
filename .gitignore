@@ -1,0 +1,9 @@
+# 本機工具設定（Claude Code 預覽用）
+.claude/
+
+# 系統雜物
+Thumbs.db
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/

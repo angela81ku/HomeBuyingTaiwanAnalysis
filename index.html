@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>台北買房 vs 投資 — 30年財務試算</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#1a2129; --panel2:#222c37; --line:#2e3a47;
+    --txt:#e6edf3; --muted:#8b98a5; --buy:#4cc9f0; --invest:#f9a826;
+    --good:#3ddc97; --bad:#ff6b6b; --accent:#7c5cff;
+  }
+  *{box-sizing:border-box;}
+  html{-webkit-text-size-adjust:100%;}
+  body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:"Segoe UI","Microsoft JhengHei",system-ui,sans-serif;line-height:1.5;}
+  header{padding:20px 24px;border-bottom:1px solid var(--line);}
+  header h1{margin:0;font-size:20px;}
+  header p{margin:4px 0 0;color:var(--muted);font-size:13px;}
+  .wrap{display:grid;grid-template-columns:380px 1fr;gap:0;min-height:calc(100vh - 78px);}
+  .controls{padding:16px 20px;border-right:1px solid var(--line);overflow-y:auto;max-height:calc(100vh - 78px);}
+  .results{padding:20px 24px;overflow-y:auto;max-height:calc(100vh - 78px);}
+
+  /* 手機版：單欄、結果排前面、取消巢狀捲動、加大觸控目標 */
+  @media(max-width:900px){
+    header{padding:14px 16px;position:sticky;top:0;z-index:5;background:var(--bg);}
+    header h1{font-size:17px;}
+    header p{font-size:12px;}
+    .wrap{grid-template-columns:1fr;min-height:0;}
+    .controls,.results{max-height:none;overflow:visible;border-right:none;padding:14px 16px;}
+    .results{order:-1;}
+    .controls{border-top:1px solid var(--line);}
+    .controls::before{content:"⚙️ 參數調整（往下拖動）";display:block;font-size:13px;
+      color:var(--accent);font-weight:600;margin-bottom:10px;}
+    input[type=range]{height:26px;}
+    .headline .big{font-size:27px;}
+    .cards{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));}
+  }
+  .group{margin-bottom:18px;}
+  .group h3{font-size:12px;letter-spacing:1px;color:var(--accent);
+    text-transform:uppercase;margin:0 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px;}
+  .field{margin-bottom:11px;}
+  .field .row{display:flex;justify-content:space-between;align-items:baseline;}
+  .field label{font-size:13px;}
+  .field .val{font-size:13px;font-weight:600;color:var(--buy);font-variant-numeric:tabular-nums;}
+  .field input[type=range]{width:100%;margin:3px 0 0;accent-color:var(--accent);}
+  .field .note{font-size:11px;color:var(--muted);margin-top:1px;}
+  select{width:100%;background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+    border-radius:6px;padding:5px;font-size:13px;}
+  .numinput{width:100%;background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+    border-radius:6px;padding:7px 10px;font-size:15px;font-variant-numeric:tabular-nums;
+    margin-top:3px;}
+  .numinput:focus{outline:none;border-color:var(--accent);}
+  .headline{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:18px 20px;margin-bottom:16px;}
+  .headline .big{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;}
+  .headline .sub{color:var(--muted);font-size:13px;}
+  .verdict{font-size:15px;font-weight:600;margin-top:10px;padding:10px 12px;border-radius:8px;}
+  .verdict.good{background:rgba(61,220,151,.12);color:var(--good);border:1px solid rgba(61,220,151,.3);}
+  .verdict.bad{background:rgba(255,107,107,.12);color:var(--bad);border:1px solid rgba(255,107,107,.3);}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;}
+  .card .k{font-size:12px;color:var(--muted);}
+  .card .v{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px;}
+  .warn{background:rgba(255,107,107,.1);border:1px solid rgba(255,107,107,.3);color:#ffb3b3;
+    border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:16px;}
+  .chartbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;}
+  .chartbox .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--muted);}
+  .legend span{display:inline-flex;align-items:center;gap:5px;}
+  .dot{width:11px;height:3px;border-radius:2px;display:inline-block;}
+  .toggle{display:flex;gap:6px;}
+  .toggle button{background:var(--panel2);color:var(--muted);border:1px solid var(--line);
+    border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;}
+  .toggle button.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  canvas{width:100%;height:auto;display:block;}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px;}
+  details summary{cursor:pointer;font-weight:600;font-size:14px;}
+  details ul{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--muted);}
+  details li{margin-bottom:5px;}
+  a{color:var(--buy);}
+  .src{font-size:11px;color:var(--muted);margin-top:6px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>台北買房 vs 投資 — 30 年財務試算 🏙️</h1>
+  <p>同棟有凶宅的中山區 condo（投資用、非自住）。可切換出租／空置／自住，拖動參數即時看「房價每年要漲多少才划算」。</p>
+</header>
+<div class="wrap">
+  <div class="controls" id="controls"></div>
+  <div class="results">
+    <div class="headline">
+      <div class="sub">房價需達到的「損益兩平年漲幅」</div>
+      <div class="big" id="beNominal">—</div>
+      <div class="sub" id="beReal">—</div>
+      <div class="verdict" id="verdict">—</div>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div id="warnBox"></div>
+    <div class="chartbox">
+      <div class="head">
+        <div class="legend">
+          <span><i class="dot" style="background:var(--buy)"></i>買房淨值</span>
+          <span><i class="dot" style="background:var(--invest)"></i>投資淨值</span>
+        </div>
+        <div class="toggle">
+          <button id="tgNominal" class="on">名目</button>
+          <button id="tgReal">實質(扣通膨)</button>
+        </div>
+      </div>
+      <canvas id="chart" width="900" height="380"></canvas>
+    </div>
+    <div class="chartbox">
+      <div class="head">
+        <div><b>🎲 蒙地卡羅模擬（含黑天鵝）</b><span class="src" id="mcMeta"></span></div>
+        <button id="runMC" class="toggle"><span style="padding:4px 12px;background:var(--accent);color:#fff;border-radius:6px;display:inline-block">▶ 重新執行</span></button>
+      </div>
+      <div class="cards" id="mcCards" style="margin:8px 0"></div>
+      <div class="legend" style="margin-bottom:6px">
+        <span><i class="dot" style="background:var(--buy)"></i>買房淨值分布</span>
+        <span><i class="dot" style="background:var(--invest)"></i>投資淨值分布</span>
+        <span style="color:var(--muted)">虛線＝中位數</span>
+      </div>
+      <canvas id="mcChart" width="900" height="300"></canvas>
+      <div class="src">讓股市／債市／房價每年隨機波動（常態分布）並可能觸發黑天鵝，跑數千次看結果分布。左尾（p5）＝最壞情況，這才是「風險」。</div>
+    </div>
+    <details open>
+      <summary>📌 這個模型怎麼算？（給你的閱讀說明）</summary>
+      <ul>
+        <li><b>對稱比較</b>：兩條路徑花一樣的錢。買房＝頭款+買進成本投入房子、剩餘投資，每年養房現金流由收入支應；不買＝同一筆閒置資產加上「本來要養房的錢」全部拿去投資。</li>
+        <li><b>損益兩平漲幅</b>＝讓「30 年後賣房後淨值」剛好等於「投資淨值」的房價年複合漲幅。實際漲幅高於它 → 買房勝；低於它 → 投資勝。</li>
+        <li><b>實質報酬</b>＝名目扣掉通膨。房子帳面有漲，但若漲幅 ≈ 通膨，等於原地踏步。</li>
+        <li><b>租金三模式</b>（投資用選前兩者）：出租＝買房路徑收淨租金（扣空置率與租賃所得稅，且失去自住稅優惠→房地合一 15%、房屋稅較高）；空置＝無租金純賭增值；自住＝僅自住者適用，比較對象需付房租。台北毛租金殖利率僅約 2%。</li>
+        <li>賣房時已扣：仲介賣出成本、房地合一稅、清償房貸餘額、同棟凶宅外溢折價。</li>
+      </ul>
+    </details>
+    <details>
+      <summary>🧠 CFA 角度：模型已納入 + 你還要自己判斷的風險</summary>
+      <ul>
+        <li><b>已納入</b>：機會成本（頭款+養房現金流的複利）、房貸利息、房屋稅+地價稅、維修折舊、管理費、保險、買賣交易成本、房地合一稅(自住免稅額)、通膨對成本與名目報酬的影響、槓桿效果。</li>
+        <li><b>同棟凶宅</b>：你買的非凶宅本身，影響是整棟「轉手折價＋流動性變差（賣更久）」，預設外溢折價 5%。<b>若買的就是凶宅本身</b>，折價常達 20–40%，且銀行鑑價低、貸款成數低甚至貸不到，請把折價拉高並提高頭款。</li>
+        <li><b>槓桿</b>：頭款 2 成＝用 5 倍槓桿控制整間房，房價漲跌會放大到你的自備款上（雙面刃）。模型已內含——房屋以全額市值增值、貸款餘額固定，淨值的漲幅自然被放大；調低頭款＝拉高槓桿。</li>
+        <li><b>「實體資產分散風險」是個迷思</b>：買一間房不是分散，是「集中＋槓桿＋不流動」。它讓你的淨值高度集中在單一城市、單一棟、單一標的（這裡還同棟有凶宅），且無法部分變現、退休時調節困難。真正能分散的不動產配置是 <b>REITs／不動產基金</b>（可切割、可變現、跨標的）。卡片「期末不動產佔淨值」就是你的集中度。</li>
+        <li><b>波動與黑天鵝（已用蒙地卡羅量化）</b>：讓股市/債市/房價每年隨機波動並可能觸發崩盤/大地震，跑數千次看結果<b>分布</b>。重點看左尾 p5（最壞情況）與「買房勝率」「賣屋負資產機率」——這才是真正的風險，期望值看不出來。</li>
+        <li><b>仍未量化的風險</b>：① 利率風險（台灣房貸多為機動利率，升息會增加月付）② 流動性風險（退休變不了現，除非以房養老）③ 房市政策（央行信用管制、囤房稅）④ 建物老化與都更不確定性 ⑤ 資產間相關性（模型中股市與房價的隨機波動假設互相獨立，系統性危機時實際會同步下跌，黑天鵝已部分反映此點）。</li>
+        <li><b>退休規劃提醒</b>：房子不產生現金流（你設定不出租）。退休現金流需另靠投資部位或以房養老反向抵押。</li>
+      </ul>
+    </details>
+    <div class="src" id="sources"></div>
+  </div>
+</div>
+<script src="finance.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
