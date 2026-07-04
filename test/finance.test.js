@@ -243,6 +243,34 @@ test('MonteCarlo: 股房相關性越高，買房勝率越低（分散效果消�
     `rho=0.7 勝率(${cor.pBuyWins})不應明顯高於獨立(${ind.pBuyWins})`);
 });
 
+// ---- 退休宅模式 -------------------------------------------------------
+test('退休宅: 兩階段租金都有作用（前段收租、退休後對手付租）', () => {
+  const s = TW.analyze({ usage: 'retirement', years: 40, retireYear: 20 }).summary;
+  assert.ok(s.totalNetRent > 0, '出租期應有淨租金收入');
+  assert.ok(s.totalAltRent > 0, '退休期替代路徑應付房租');
+  assert.strictEqual(s.sold, false, '退休宅預設不賣（遺產）');
+});
+
+test('退休宅: 租金避險使兩平漲幅低於純出租', () => {
+  const beRet = TW.analyze({ usage: 'retirement', years: 40, retireYear: 20 }).summary.breakEvenNominal;
+  const beRent = TW.analyze({ usage: 'rent_out', years: 40 }).summary.breakEvenNominal;
+  assert.ok(beRet < beRent, `退休宅兩平(${beRet})應低於純出租(${beRent})`);
+});
+
+test('退休宅: 不賣的期末淨值高於賣出（省交易成本與稅）', () => {
+  const noSell = TW.analyze({ usage: 'retirement', years: 40, retireYear: 20, sellAtEnd: false }).summary;
+  const sell = TW.analyze({ usage: 'retirement', years: 40, retireYear: 20, sellAtEnd: true }).summary;
+  assert.ok(noSell.buyFinal > sell.buyFinal);
+  assert.strictEqual(sell.cgt > 0 || sell.saleGross > 0, true);
+});
+
+test('退休宅: 入住滿6年賣出適用自住稅率10%', () => {
+  const s = TW.analyze({ usage: 'retirement', years: 40, retireYear: 20, sellAtEnd: true }).summary;
+  assert.strictEqual(s.cgtRateUsed, 0.10);
+  const short = TW.analyze({ usage: 'retirement', years: 22, retireYear: 20, sellAtEnd: true }).summary;
+  assert.strictEqual(short.cgtRateUsed, 0.15, '只住2年→非自住15%');
+});
+
 // ---- 蒙地卡羅 ---------------------------------------------------------
 test('mulberry32: 同 seed 產生相同序列（可重現）', () => {
   const a = TW.mulberry32(42), b = TW.mulberry32(42);

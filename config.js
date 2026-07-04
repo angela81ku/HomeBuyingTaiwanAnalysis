@@ -8,7 +8,10 @@ const FIELDS = [
       input: 'number', note: '直接輸入，單位：萬' },
     { key: 'price',          label: '房屋總價',          min: 0,    max: 10000,step: 100, def: 3500, scale: 1e4, unit: '萬',
       input: 'number', note: '直接輸入，單位：萬' },
-    { key: 'years',          label: '持有/分析年數',      min: 5,    max: 40,   step: 1,   def: 30,   unit: '年' },
+    { key: 'years',          label: '持有/分析年數',      min: 5,    max: 60,   step: 1,   def: 30,   unit: '年',
+      note: '退休宅模式建議設到預期壽命（如40–50年）' },
+    { key: 'retireYear',     label: '退休入住年（退休宅模式）', min: 5, max: 40, step: 1, def: 20,  unit: '年',
+      note: '買後第幾年退休搬進去住；僅「退休宅」模式使用' },
     { key: 'appreciation',   label: '房價年漲幅（情境）', min: -3,   max: 10,   step: 0.1, def: 2,    pct: true, unit: '%/年',
       note: '你預期這間實際每年漲多少' },
   ]},
@@ -60,7 +63,12 @@ const FIELDS = [
   ]},
 ];
 
-const USAGE_LABELS = { vacant: '空置（純賭增值）', self_use: '自住（省下房租）', rent_out: '出租（收租金）' };
+const USAGE_LABELS = {
+  vacant: '空置（純賭增值）',
+  self_use: '自住（省下房租）',
+  rent_out: '出租（收租金）',
+  retirement: '退休宅（先出租→退休入住）',
+};
 
 // 蒙地卡羅專用參數（改動時只重跑模擬，不影響上方確定性計算）
 const MC_FIELDS = [

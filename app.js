@@ -72,8 +72,10 @@ function buildControls() {
       <option value="rent_out">出租 — 收租金（扣空置與所得稅）</option>
       <option value="vacant">空置 — 純賭增值，無租金</option>
       <option value="self_use">自住 — 省下房租（僅自住者適用）</option>
+      <option value="retirement">退休宅 — 先出租，退休年入住自住，期末不賣</option>
     </select>
-    <div class="note">投資客（不住）請選出租或空置；出租會失去自住優惠、房屋稅較高、租金須申報</div>`;
+    <div class="note">退休宅：對照組「不買」的人退休後無房，需以通膨後租金租到老（租金避險價值）。
+      高齡租屋在台灣常遭房東拒絕，此風險未量化，可自行調高市場月租金反映</div>`;
   root.appendChild(useg);
   useg.querySelector('select').addEventListener('change', recompute);
 
@@ -251,11 +253,14 @@ function recompute() {
 
   // cards
   const Y = params.years;
-  const rentCard = s.usage === 'rent_out'
-    ? [Y + '年淨租金收入', fmtWan(s.totalNetRent)]
+  const rentCards = s.usage === 'rent_out'
+    ? [[Y + '年淨租金收入', fmtWan(s.totalNetRent)]]
     : s.usage === 'self_use'
-      ? [Y + '年省下房租', fmtWan(s.totalAltRent)]
-      : ['毛租金殖利率', (s.grossYield * 100).toFixed(2) + ' %'];
+      ? [[Y + '年省下房租', fmtWan(s.totalAltRent)]]
+      : s.usage === 'retirement'
+        ? [['出租期淨租收(前' + s.retireYear + '年)', fmtWan(s.totalNetRent)],
+           ['退休後不買方需付租', fmtWan(s.totalAltRent)]]
+        : [['毛租金殖利率', (s.grossYield * 100).toFixed(2) + ' %']];
   const cards = [
     ['頭期款', fmtWan(s.downPayment)],
     ['貸款金額', fmtWan(s.loanAmount)],
@@ -264,10 +269,12 @@ function recompute() {
       fmtWan(s.usage === 'rent_out' ? s.peakNetCarry : s.peakAnnualCarry) + '/年'],
     ...(s.maxMonthlyPayment > s.monthlyPayment + 1
       ? [['升息後最高月付', Math.round(s.maxMonthlyPayment).toLocaleString() + ' 元']] : []),
-    rentCard,
+    ...rentCards,
     [Y + '年總利息', fmtWan(s.totalInterest)],
     [Y + '年總持有成本', fmtWan(s.totalHolding)],
-    ['賣房房地合一稅', fmtWan(s.cgt) + '（' + (s.cgtRateUsed*100).toFixed(0) + '%）'],
+    s.sold
+      ? ['賣房房地合一稅', fmtWan(s.cgt) + '（' + (s.cgtRateUsed*100).toFixed(0) + '%）']
+      : ['期末處分', '不賣，住到老/遺產'],
     ['槓桿倍數', s.leverageRatio.toFixed(1) + ' 倍'],
     ['期末不動產佔淨值', (s.concentration*100).toFixed(0) + ' %'],
     ['買房期末淨值', fmtWan(displayMode==='real'?s.buyFinalReal:s.buyFinal)],

@@ -250,6 +250,9 @@
       this.graceYears  = pick(cfg.graceYears, 0);
       this.appreciation = pick(cfg.appreciation, 0.02); // 房價年漲幅（情境假設）
       this.rateChanges = cfg.rateChanges || [];          // 機動利率調整 [{year, delta}]
+      this.retireYear  = pick(cfg.retireYear, 20);       // 退休宅：第幾年入住
+      // 退休宅預設不賣（住到老/遺產）；其他模式預設期末賣出實現
+      this.sellAtEnd   = pick(cfg.sellAtEnd, this.property.usage !== 'retirement');
     }
 
     // 房貸只依建構參數而定，與房價漲幅無關 → 快取。
@@ -269,14 +272,29 @@
     }
 
     // 第 y 年租金現金流（隨通膨成長）：
-    //   rent_out → 買房路徑收淨租金（扣空置、所得稅）
-    //   self_use → 替代路徑需付房租（僅自住者適用）
+    //   rent_out    → 買房路徑收淨租金（扣空置、所得稅）
+    //   self_use    → 替代路徑需付房租（僅自住者適用）
+    //   retirement  → 退休宅：第 retireYear 年前出租，之後入住自住
+    //                 （替代路徑退休後無房，需以通膨後租金租到老）
     _rentFor(y) {
       const p = this.property;
       const rentY = p.annualRent * pow(1 + this.assumptions.inflation, y - 1);
+      let usage = p.usage;
+      if (usage === 'retirement') usage = y <= this.retireYear ? 'rent_out' : 'self_use';
       return {
-        netRent: p.usage === 'rent_out' ? rentY * (1 - p.vacancyRate) * (1 - p.rentTaxRate) : 0,
-        altRent: p.usage === 'self_use' ? rentY : 0,
+        netRent: usage === 'rent_out' ? rentY * (1 - p.vacancyRate) * (1 - p.rentTaxRate) : 0,
+        altRent: usage === 'self_use' ? rentY : 0,
+      };
+    }
+
+    // 期末處分：sellAtEnd=true 賣出實現（仲介費+房地合一稅）；
+    // false = 續住/遺產，以市價(含凶宅折價)減貸款餘額計淨值，無交易成本與稅
+    _terminalValue(houseValEnd, mort) {
+      if (this.sellAtEnd) return this._settleSale(houseValEnd, mort);
+      const afterStigma = houseValEnd * (1 - this.property.stigmaExitPct);
+      return {
+        tax: { gain: 0, taxable: 0, tax: 0 },
+        netSale: afterStigma - mort.balanceAt(this.years),
       };
     }
 
@@ -356,9 +374,9 @@
         series.buyNW.push(pBuy + (valEnd - bal));
         series.investNW.push(pAlt);
       }
-      // 期末賣出（實現）
+      // 期末處分（賣出實現，或退休宅續住以市價計）
       const saleGross = p.price * pow(1 + g, N);
-      const { tax, netSale } = this._settleSale(saleGross, mort);
+      const { tax, netSale } = this._terminalValue(saleGross, mort);
 
       const buyFinal = pBuy + netSale;
       const investFinal = pAlt;
@@ -400,6 +418,8 @@
         leverageRatio,                              // 槓桿倍數 = 房價 / 頭款
         concentration,                              // 期末不動產佔總淨值比（集中度）
         equityAtHorizon,                            // 期末房屋淨值（市值-貸款餘額）
+        sold: this.sellAtEnd,                       // 期末是否賣出實現
+        retireYear: this.retireYear,                // 退休宅入住年（僅 retirement 模式）
       };
       return { series, summary };
     }
@@ -423,7 +443,7 @@
         pAlt = pAlt * (1 + r) + (carry - altRent);
         houseVal = houseVal * (1 + growths[y - 1]);
       }
-      const { netSale } = this._settleSale(houseVal, mort);
+      const { netSale } = this._terminalValue(houseVal, mort);
       return { buyFinal: pBuy + netSale, investFinal: pAlt, netSale, houseVal };
     }
 
@@ -509,9 +529,15 @@
   // ---- 便捷入口：吃扁平參數物件，回傳完整分析 -------------------------
   function analyze(params = {}) {
     // 房地合一稅：政策判斷交給 TaxPolicy（cgtAuto=false 時尊重手動值）
+    // 退休宅若期末賣出：入住滿 6 年視同自住（設籍自住優惠）
     const cgtAuto = params.cgtAuto !== false;
+    let taxUsage = pick(params.usage, 'rent_out');
+    if (taxUsage === 'retirement') {
+      const lived = pick(params.years, 30) - pick(params.retireYear, 20);
+      taxUsage = lived >= 6 ? 'self_use' : 'rent_out';
+    }
     const cgtR = TaxPolicy.resolve({
-      years: params.years, usage: params.usage, cgtAuto,
+      years: params.years, usage: taxUsage, cgtAuto,
       cgtRate: params.cgtRate, cgtExemption: params.cgtExemption,
     });
     const cgtRate = cgtR.rate, cgtExemption = cgtR.exemption;
@@ -557,6 +583,8 @@
       graceYears: params.graceYears,
       appreciation: params.appreciation,
       rateChanges,
+      retireYear: params.retireYear,
+      sellAtEnd: params.sellAtEnd,
     });
     const result = sim.run();
     const breakEvenNominal = sim.solveBreakEven();
