@@ -5,9 +5,112 @@ const mcState = {};
 const state = {};       // 各欄位目前數值（顯示單位）
 let displayMode = 'nominal';
 
+// 建一個 .group 區塊並附加到 root
+function addGroup(root, html) {
+  const div = document.createElement('div');
+  div.className = 'group';
+  div.innerHTML = html;
+  root.appendChild(div);
+  return div;
+}
+
+// 欄位可用條件：不滿足時反灰（調了也沒作用的欄位不該看起來能調）
+const FIELD_ENABLED_WHEN = {
+  retireYear:   () => document.getElementById('usage').value === 'retirement',
+  cgtRate:      () => !document.getElementById('cgtAuto').checked,
+  cgtExemption: () => !document.getElementById('cgtAuto').checked,
+  rentMonthly:  () => document.getElementById('usage').value !== 'vacant',
+  vacancyRate:  () => ['rent_out', 'retirement'].includes(document.getElementById('usage').value),
+  rentTaxRate:  () => ['rent_out', 'retirement'].includes(document.getElementById('usage').value),
+};
+
+function updateFieldStates() {
+  for (const [key, isEnabled] of Object.entries(FIELD_ENABLED_WHEN)) {
+    const input = document.getElementById('i_' + key);
+    if (!input) continue;
+    const on = isEnabled();
+    input.disabled = !on;
+    input.closest('.field').classList.toggle('disabled', !on);
+  }
+}
+
+// 房地合一稅模式開關 + ? 詳解按鈕
+function buildCgtModeGroup(root) {
+  const cgtg = addGroup(root, `<h3>房地合一稅模式
+      <button id="cgtHelpBtn" class="qbtn" title="房地合一稅 2.0 詳解">?</button></h3>
+    <label style="font-size:13px;display:flex;gap:8px;align-items:center;cursor:pointer">
+      <input type="checkbox" id="cgtAuto" checked style="width:auto">
+      <span>依持有年數自動帶稅率</span>
+    </label>
+    <div class="note">勾選時「交易與稅」的稅率／免稅額滑桿會反灰（由法定級距自動決定）；取消勾選才可手動調</div>`);
+  cgtg.querySelector('#cgtAuto').addEventListener('change', recompute);
+  cgtg.querySelector('#cgtHelpBtn').addEventListener('click', showCgtHelp);
+}
+
+// 房地合一稅 2.0 詳解彈窗：稅率表 + 以目前參數計算的動態範例
+function showCgtHelp() {
+  const params = buildParams();
+  // 一律以「若賣出」試算範例（退休宅預設不賣，但範例仍展示賣出時的稅）
+  const s = TWHome.analyze(Object.assign({}, params, { sellAtEnd: true })).summary;
+  const g = (params.appreciation * 100).toFixed(1);
+  const soldNote = s.sold && params.usage !== 'retirement' ? '' :
+    `<p class="hint">📌 你目前選「退休宅」預設<b>不賣</b>（住到老），實際上<b>不會繳這筆稅</b>；下方為「若賣出」的試算。</p>`;
+  document.getElementById('cgtDialogBody').innerHTML = `
+    <h3>房地合一稅 2.0 是什麼？</h3>
+    <p>2021/7 起，個人出售房地產的<b>獲利</b>（售價 − 取得成本 − 費用）按持有期間課稅，
+    短期重稅是為了打炒房：</p>
+    <table>
+      <tr><th>持有期間</th><th>稅率</th></tr>
+      <tr><td>2 年以內</td><td>45%</td></tr>
+      <tr><td>2–5 年</td><td>35%</td></tr>
+      <tr><td>5–10 年</td><td>20%</td></tr>
+      <tr><td>超過 10 年</td><td>15%</td></tr>
+      <tr><td>自住滿 6 年<span class="dim">（本人/配偶/未成年子女設籍實際居住）</span></td>
+          <td><b>10%</b>，且獲利 <b>400 萬內免稅</b>（6 年限用一次）</td></tr>
+    </table>
+    <h3>依你目前的設定試算</h3>
+    <ul>
+      <li>持有 <b>${params.years} 年</b>、使用方式「${USAGE_LABELS[params.usage]}」
+          → 適用稅率 <b>${(s.cgtRateUsed * 100).toFixed(0)}%</b>、
+          免稅額 <b>${fmtWan(s.cgtExemptionUsed || 0)}</b></li>
+      <li>假設房價年漲 ${g}%：期末售價約 <b>${fmtWan(s.saleGross)}</b>（已含凶宅外溢折價前）</li>
+      <li>課稅獲利 = 售價 − 取得成本（房價+買進成本）− 賣出費用 ≈ <b>${fmtWan(Math.max(0, s.capitalGain))}</b></li>
+      <li>應繳房地合一稅 ≈ <b style="color:var(--bad)">${fmtWan(s.cgt)}</b></li>
+    </ul>
+    ${soldNote}
+    <p class="dim">注意：出租/空置為非自住，無 10% 優惠與 400 萬免稅額；
+    退休宅入住滿 6 年後賣出可轉自住優惠（本工具已自動判斷）。
+    實際申報以國稅局規定為準。</p>`;
+  document.getElementById('cgtDialog').showModal();
+}
+
 function buildControls() {
   const root = document.getElementById('controls');
+
+  // 1️⃣ 使用方式最先選——它決定租金邏輯與下方哪些欄位有作用
+  const useg = addGroup(root, `<h3>🏠 使用方式（先選這個）</h3>
+    <select id="usage">
+      <option value="rent_out">出租 — 收租金（扣空置與所得稅）</option>
+      <option value="vacant">空置 — 純賭增值，無租金</option>
+      <option value="self_use">自住 — 省下房租（僅自住者適用）</option>
+      <option value="retirement">退休宅 — 先出租，退休年入住自住，期末不賣</option>
+    </select>
+    <div class="note">退休宅：對照組「不買」的人退休後無房，需以通膨後租金租到老（租金避險價值）。
+      高齡租屋在台灣常遭房東拒絕，此風險未量化，可自行調高市場月租金反映</div>`);
+  useg.querySelector('select').addEventListener('change', recompute);
+
+  // 2️⃣ 購屋身分（央行限貸令：第2戶成數上限5成、禁寬限期）
+  const profg = addGroup(root, `<h3>👤 購屋身分（限貸令）</h3>
+    <select id="profile">
+      <option value="first">${PROFILES.first.label}</option>
+      <option value="second">${PROFILES.second.label}</option>
+    </select>
+    <div class="note" id="profileNote">${PROFILES.first.note}</div>`);
+  profg.querySelector('select').addEventListener('change', () => { applyProfile(); recompute(); });
+
+  // 3️⃣ 參數滑桿群組；「交易與稅」前插入房地合一稅模式開關
   FIELDS.forEach(g => {
+    if (g.group === '交易與稅') buildCgtModeGroup(root);
     const box = document.createElement('div');
     box.className = 'group';
     box.innerHTML = `<h3>${g.group}</h3>`;
@@ -40,55 +143,13 @@ function buildControls() {
     root.appendChild(box);
   });
 
-  // 購屋身分（央行限貸令：第2戶成數上限5成、禁寬限期）
-  const profg = document.createElement('div');
-  profg.className = 'group';
-  profg.innerHTML = `<h3>👤 購屋身分（限貸令）</h3>
-    <select id="profile">
-      <option value="first">${PROFILES.first.label}</option>
-      <option value="second">${PROFILES.second.label}</option>
-    </select>
-    <div class="note" id="profileNote">${PROFILES.first.note}</div>`;
-  root.appendChild(profg);
-  profg.querySelector('select').addEventListener('change', () => { applyProfile(); recompute(); });
-
-  // 房地合一稅自動（依持有年數+使用方式）
-  const cgtg = document.createElement('div');
-  cgtg.className = 'group';
-  cgtg.innerHTML = `<h3>房地合一稅模式</h3>
-    <label style="font-size:13px;display:flex;gap:8px;align-items:center;cursor:pointer">
-      <input type="checkbox" id="cgtAuto" checked style="width:auto">
-      <span>依持有年數自動帶稅率（≤2年45%／2–5年35%／5–10年20%／&gt;10年15%；自住滿6年10%+400萬免稅）</span>
-    </label>
-    <div class="note">勾選時忽略下方「房地合一稅率／免稅額」滑桿，改用法定級距</div>`;
-  root.appendChild(cgtg);
-  cgtg.querySelector('input').addEventListener('change', recompute);
-
-  // 使用方式切換（決定租金怎麼算）
-  const useg = document.createElement('div');
-  useg.className = 'group';
-  useg.innerHTML = `<h3>🏠 使用方式（租金怎麼算）</h3>
-    <select id="usage">
-      <option value="rent_out">出租 — 收租金（扣空置與所得稅）</option>
-      <option value="vacant">空置 — 純賭增值，無租金</option>
-      <option value="self_use">自住 — 省下房租（僅自住者適用）</option>
-      <option value="retirement">退休宅 — 先出租，退休年入住自住，期末不賣</option>
-    </select>
-    <div class="note">退休宅：對照組「不買」的人退休後無房，需以通膨後租金租到老（租金避險價值）。
-      高齡租屋在台灣常遭房東拒絕，此風險未量化，可自行調高市場月租金反映</div>`;
-  root.appendChild(useg);
-  useg.querySelector('select').addEventListener('change', recompute);
-
-  // 機會成本基準切換
-  const sel = document.createElement('div');
-  sel.className = 'group';
-  sel.innerHTML = `<h3>機會成本基準</h3>
+  // 4️⃣ 機會成本基準
+  const sel = addGroup(root, `<h3>機會成本基準</h3>
     <select id="alt">
       <option value="portfolio">股債投資組合（依上方股債設定）</option>
       <option value="deposit">定存</option>
     </select>
-    <div class="note">「不買房時把錢拿去哪」決定機會成本報酬率</div>`;
-  root.appendChild(sel);
+    <div class="note">「不買房時把錢拿去哪」決定機會成本報酬率</div>`);
   sel.querySelector('select').addEventListener('change', recompute);
 
   // 蒙地卡羅參數群組
@@ -306,6 +367,7 @@ function recompute() {
   document.getElementById('warnBox').innerHTML = w;
 
   drawChart(r.series, params);
+  updateFieldStates();
   scheduleUrlSync();
 }
 

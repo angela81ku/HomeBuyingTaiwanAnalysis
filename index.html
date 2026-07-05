@@ -51,6 +51,26 @@
     border-radius:6px;padding:7px 10px;font-size:15px;font-variant-numeric:tabular-nums;
     margin-top:3px;}
   .numinput:focus{outline:none;border-color:var(--accent);}
+  .field.disabled{opacity:.35;}
+  .field.disabled input{cursor:not-allowed;}
+  .qbtn{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;
+    margin-left:6px;border-radius:50%;border:1px solid var(--accent);background:transparent;
+    color:var(--accent);font-size:12px;font-weight:700;cursor:pointer;vertical-align:middle;}
+  .qbtn:hover{background:var(--accent);color:#fff;}
+  dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:14px;
+    padding:22px 24px;max-width:560px;width:calc(100vw - 40px);}
+  dialog::backdrop{background:rgba(0,0,0,.6);}
+  dialog h3{margin:14px 0 8px;font-size:15px;color:var(--buy);}
+  dialog h3:first-child{margin-top:0;}
+  dialog p,dialog li{font-size:13px;line-height:1.7;}
+  dialog table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0;}
+  dialog th,dialog td{border:1px solid var(--line);padding:6px 10px;text-align:left;}
+  dialog th{background:var(--panel2);}
+  dialog .dim{color:var(--muted);font-size:12px;}
+  dialog .hint{background:rgba(124,92,255,.12);border:1px solid rgba(124,92,255,.35);
+    border-radius:8px;padding:8px 10px;}
+  .closebtn{margin-top:12px;background:var(--accent);color:#fff;border:none;border-radius:8px;
+    padding:8px 18px;font-size:14px;cursor:pointer;}
   .headline{background:var(--panel);border:1px solid var(--line);border-radius:12px;
     padding:18px 20px;margin-bottom:16px;}
   .headline .big{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;}
@@ -151,6 +171,10 @@
     <div class="src" id="sources"></div>
   </div>
 </div>
+<dialog id="cgtDialog">
+  <div id="cgtDialogBody"></div>
+  <button class="closebtn" onclick="document.getElementById('cgtDialog').close()">關閉</button>
+</dialog>
 <script src="finance.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
